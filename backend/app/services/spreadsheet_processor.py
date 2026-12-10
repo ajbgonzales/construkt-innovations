@@ -31,10 +31,13 @@ from services.utils import (
 # Regular Holiday: absent employees are credited a flat 8 hours if they
 # worked at least this many hours the previous work day (regardless of
 # whether the holiday falls on a Saturday, which would otherwise only earn
-# a half day). Employees who do work a holiday earn their normal hours plus
-# a premium on top, scaled by holiday type; Special Non-Working employees
-# who don't work earn nothing ("no work, no pay").
+# a half day). When that previous work day is a Saturday, the lower Saturday
+# bar applies instead, since a Saturday shift is shorter. Employees who do
+# work a holiday earn their normal hours plus a premium on top, scaled by
+# holiday type; Special Non-Working employees who don't work earn nothing
+# ("no work, no pay").
 REGULAR_HOLIDAY_MIN_PREVIOUS_DAY_HOURS = 6.0
+REGULAR_HOLIDAY_MIN_PREVIOUS_SATURDAY_HOURS = 3.0
 REGULAR_HOLIDAY_CREDIT_HOURS = 8.0
 REGULAR_HOLIDAY_PREMIUM_RATE = 1.0
 SPECIAL_NON_WORKING_HOLIDAY_PREMIUM_RATE = 0.3
@@ -252,7 +255,16 @@ async def _worked_required_previous_day_hours(
     if previous_work_hours is None:
         return False
 
-    return previous_work_hours >= REGULAR_HOLIDAY_MIN_PREVIOUS_DAY_HOURS
+    # A Saturday shift is capped below the weekday bar (see
+    # get_full_work_hours), so Saturdays use their own lower minimum;
+    # otherwise a Monday holiday could never be credited on projects that
+    # work Saturdays.
+    min_hours = (
+        REGULAR_HOLIDAY_MIN_PREVIOUS_SATURDAY_HOURS
+        if previous_date.weekday() == 5
+        else REGULAR_HOLIDAY_MIN_PREVIOUS_DAY_HOURS
+    )
+    return previous_work_hours >= min_hours
 
 
 def _create_cleaned_spreadsheet(
